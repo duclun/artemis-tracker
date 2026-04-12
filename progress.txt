@@ -1,0 +1,138 @@
+Session: 2026-04-08
+Branch: neo-matrix-redesign
+Repo: https://github.com/duclun/artemis-tracker
+
+## Status: COMPLETE — all planned features shipped
+
+## What was built
+Single-file Three.js app (index.html) — Artemis II Orion spacecraft tracker.
+
+Features:
+- 3D Orion capsule model (cone + cylinder + solar panels, Three.js geometry)
+- 4-phase MET-driven trajectory: Earth Departure → Translunar Coast → Lunar Flyby/TEI → Trans-Earth/Reentry
+- NASA JPL Horizons API live data hook (NAIF ID -64, falls back to simulation)
+- Fading blue trail renderer (TRAIL_MAX=300, records every 30 sim minutes)
+- Distance-to-Earth metric + dashboard separators
+- Follow Camera toggle
+
+## Known stubs (non-blocking)
+- liveData.raw stored but not consumed — stub for when Artemis II launches
+- moonPos variable declared but unused (dead code)
+- Phase boundary teleportation — known approximation in trajectory math
+- horizonsIntervalId stored but never used to cancel polling
+
+## Files
+- index.html — the entire app (Three.js, no build step)
+- replace_orion.js — one-off helper script used during development (safe to delete)
+- index.html.backup, index.html.backup2, index.html.step1 — old snapshots (safe to delete)
+
+## Served locally
+python3 -m http.server 8000
+# then open http://localhost:8000
+
+---
+
+## Session: 2026-04-12 — Future Flight Path (branch: artemis-upgrades)
+
+### Goal
+Show cyan markers ahead of Orion in Chase/POV mode so viewers can see where
+the spacecraft is heading. Must be clearly visible to the human eye.
+
+### What's done (committed on artemis-upgrades)
+
+1. `sampleOrionPos(met)` — pure position sampler, no DOM side effects (~line 627)
+2. Future path geometry created after `scene.add(trailLine)` (~line 729)
+3. Render loop updates 50 future positions each frame (~line 1059)
+4. Clamp at MISSION.reentry so path never wraps back to T+0 (~line 1063)
+5. lunarFlyby phase boundary aligned so no position jump at T+96h
+6. Switched from THREE.Line → THREE.Points (camera-facing dots, 4px)
+7. Removed chase/POV restriction — path now always on
+
+Git log (branch: artemis-upgrades):
+  a4e4725 fix: switch future path from Line to Points so it's visible from any angle
+  a6616c4 fix: future path no longer wraps at mission end; lunarFlyby boundary aligned
+  9d2233b feat: future flight path visible in chase/POV — shows where Orion is heading
+
+### Current problem (still open)
+
+THREE.Points (4px screen-space dots) is still not visible to the user.
+Playwright confirmed dots appear in headless test, but user's real browser
+screenshot at T+31h shows NO visible path.
+
+Suspected causes:
+  A. 4px dots blend with the starfield (stars are also small bright points)
+  B. depthTest: true means Orion's mesh occludes dots close to it
+  C. User browser caching old version (Ctrl+Shift+R to verify)
+
+### Next fix to implement — InstancedMesh spheres
+
+Replace THREE.Points with THREE.InstancedMesh of small cyan spheres.
+InstancedMesh is 3D geometry visible from any angle, uses MeshBasicMaterial
+(no lighting), and with depthTest:false nothing can occlude it.
+
+#### Key parameters
+  - SphereGeometry radius: 0.15 scene units (≈191 km real)
+  - MeshBasicMaterial color: 0x00ffff, depthTest:false, depthWrite:false
+  - FPATH_COUNT=50 instances, FPATH_STEP=1800s (same as before)
+  - Scale varies: 0.25 near Orion → 0.1 at tail (fade effect via size)
+  - Out-of-range instances scaled to zero (hidden)
+
+#### Setup block (replace lines ~729-751 in index.html):
+
+```javascript
+// ─── Future flight path: instanced cyan spheres ───────────────────────────
+const FPATH_COUNT = 50;
+const FPATH_STEP  = 1800;
+const fpathSphereGeo = new THREE.SphereGeometry(0.15, 6, 6);
+const fpathSphereMat = new THREE.MeshBasicMaterial({
+  color: 0x00ffff,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+});
+const fpathMesh = new THREE.InstancedMesh(fpathSphereGeo, fpathSphereMat, FPATH_COUNT);
+fpathMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(fpathMesh);
+
+const _fpathPos  = new THREE.Vector3();
+const _fpathQuat = new THREE.Quaternion();
+const _fpathScl  = new THREE.Vector3();
+const _fpathMat4 = new THREE.Matrix4();
+```
+
+#### Render loop update (replace lines ~1059-1077 in index.html):
+
+```javascript
+// ─── Future flight path update ──────────────────────────────────────────
+let fpathValid = 0;
+for (let i = 1; i <= FPATH_COUNT; i++) {
+  const futureMET = currentMET + i * FPATH_STEP;
+  const idx = i - 1;
+  if (futureMET >= MISSION.reentry) {
+    _fpathMat4.compose(_fpathPos.set(0,0,0), _fpathQuat, _fpathScl.set(0,0,0));
+    fpathMesh.setMatrixAt(idx, _fpathMat4);
+    continue;
+  }
+  const fpos = sampleOrionPos(futureMET);
+  const fade = 1 - (i - 1) / FPATH_COUNT;
+  const scale = 0.1 + fade * 0.15;
+  _fpathMat4.compose(fpos, _fpathQuat, _fpathScl.set(scale, scale, scale));
+  fpathMesh.setMatrixAt(idx, _fpathMat4);
+  fpathValid++;
+}
+fpathMesh.instanceMatrix.needsUpdate = true;
+fpathMesh.visible = fpathValid > 0;
+```
+
+Also remove old variables (no longer used):
+  - fpathPositions Float32Array
+  - fpathColors Float32Array
+  - fpathGeo BufferGeometry
+  - The comment "// Future path: always visible..."
+
+#### Testing checklist (playwright-cli)
+1. goto http://localhost:8000
+2. Screenshot in Chase mode — should see cyan spheres ahead of Orion
+3. Scrub slider to 792000 (T+220h) — short chain toward splashdown, no wrap
+4. Scrub to 345600 (T+96h) — arc around moon visible
+5. Confirm no console errors

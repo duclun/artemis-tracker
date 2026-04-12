@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Artemis II Orion Tracker</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #0a0e2a; /* dark navy */
+      color: #ffd700; /* gold */
+    }
+    #dashboard {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(10, 14, 42, 0.7);
+      padding: 10px 15px;
+      border-radius: 8px;
+      backdrop-filter: blur(5px);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    #dashboard h2 {
+      margin: 0 0 5px 0;
+      font-size: 18px;
+      color: #ffd700;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "OrbitControls": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/controls/OrbitControls.js",
+        "UnrealBloomPass": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "EffectComposer": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/EffectComposer.js",
+        "RenderPass": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/RenderPass.js",
+        "ShaderPass": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/ShaderPass.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="dashboard">
+    <h2>Artemis II Orion Tracker</h2>
+    <div>Latitude: <span id="lat">–</span>°</div>
+    <div>Longitude: <span id="lon">–</span>°</div>
+    <div>Altitude: <span id="alt">–</span> km</div>
+    <div>Velocity: <span id="vel">–</span> km/s</div>
+    <div>Mission Phase: <span id="phase">–</span></div>
+    <div>Distance to Moon: <span id="distMoon">–</span> km</div>
+  </div>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "OrbitControls";
+    import { EffectComposer } from "EffectComposer";
+    import { RenderPass } from "RenderPass";
+    import { UnrealBloomPass } from "UnrealBloomPass";
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Scene & Camera
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(0, 0, 30);
+
+    // Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    // Earth
+    const earthRadius = 5;
+    const earthGeo = new THREE.SphereGeometry(earthRadius, 64, 64);
+    const earthMat = new THREE.MeshStandardMaterial({
+      map: new THREE.TextureLoader().load('https://threejs.org/examples/textures/planets/earth_1024.jpg'),
+      emissiveMap: new THREE.TextureLoader().load('https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg'),
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.4,
+    });
+    const earth = new THREE.Mesh(earthGeo, earthMat);
+    scene.add(earth);
+
+    // Sun (directional light) – position based on simple solar declination
+    const sunLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    scene.add(sunLight);
+
+    // Moon
+    const moonDistanceKm = 384400;
+    const moonRealRadius = 1737.4;
+    const moonScale = earthRadius / 6371;
+    const moonRadius = moonRealRadius * moonScale;
+    const moonOrbitDistance = earthRadius + moonDistanceKm * moonScale;
+    const moonGeo = new THREE.SphereGeometry(moonRadius, 64, 64);
+    const moonMat = new THREE.MeshStandardMaterial({
+      map: new THREE.TextureLoader().load('https://threejs.org/examples/textures/planets/moon_1024.jpg'),
+      roughness: 0.95,
+      metalness: 0,
+    });
+    const moon = new THREE.Mesh(moonGeo, moonMat);
+    const moonAngle = THREE.MathUtils.degToRad(35);
+    const moonX = Math.cos(moonAngle) * moonOrbitDistance;
+    const moonZ = Math.sin(moonAngle) * moonOrbitDistance;
+    const moonY = moonOrbitDistance * 0.08;
+    moon.position.set(moonX, moonY, moonZ);
+    scene.add(moon);
+
+    // Free‑return trajectory path around the Moon
+    function createFreeReturnPath() {
+      const points = [];
+      const steps = 200;
+      const periapsisAlt = 100;
+      const periapsisR = moonRadius + periapsisAlt * moonScale;
+      const apoapsisR = moonOrbitDistance * 0.45;
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const r = (periapsisR + apoapsisR) / 2 + (apoapsisR - periapsisR) / 2 * Math.cos(t);
+        const x = moonX + r * Math.cos(t) * 0.7;
+        const y = moonY + r * Math.sin(t) * 0.35;
+        const z = moonZ + r * Math.sin(t) * 0.65;
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({ color: 0xaaddff, transparent: true, opacity: 0.25 });
+      const line = new THREE.LineLoop(geo, mat);
+      return line;
+    }
+    const freeReturnPath = createFreeReturnPath();
+    scene.add(freeReturnPath);
+
+    // Orion – glass‑morphic sphere with bloom
+    const orionRadius = 0.4;
+    const orionGeo = new THREE.SphereGeometry(orionRadius, 32, 32);
+    const orionMat = new THREE.MeshPhysicalMaterial({
+      color: 0x99aaff,
+      transmission: 0.7,
+      thickness: 0.5,
+      metalness: 0,
+      roughness: 0.1,
+      clearcoat: 1,
+      clearcoatRoughness: 0.1,
+    });
+    const orion = new THREE.Mesh(orionGeo, orionMat);
+    scene.add(orion);
+
+    // Post‑processing for bloom
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.8, 0.4, 0.85);
+    composer.addPass(bloomPass);
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      composer.setSize(w, h);
+    });
+
+    // Artemis trajectory: Earth departure → translunar → Moon orbit loop
+    const moonPos = new THREE.Vector3(moonX, moonY, moonZ);
+    const orbitPeriod = 45; // seconds for one free-return loop
+    let orbitStart = performance.now();
+
+    function latLonAltToVector(lat, lon, alt) {
+      const phi = THREE.MathUtils.degToRad(90 - lat);
+      const theta = THREE.MathUtils.degToRad(lon + 180);
+      const r = earthRadius + alt / 6371 * earthRadius;
+      const x = r * Math.sin(phi) * Math.cos(theta);
+      const y = r * Math.cos(phi);
+      const z = r * Math.sin(phi) * Math.sin(theta);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    function computeOrionPosition() {
+      const now = performance.now();
+      const elapsed = ((now - orbitStart) / 1000) % orbitPeriod;
+      const t = elapsed / orbitPeriod; // 0–1
+
+      // Phase detection
+      if (t < 0.3) {
+        // Earth departure → translunar
+        const p = t / 0.3;
+        document.getElementById('phase').textContent = 'Earth Departure';
+        return { pos: latLonAltToVector(0, p * 180, 200 + p * 379800), vel: 10.8 - p * 9.8 };
+      } else {
+        // Free-return loop around the Moon
+        const lp = (t - 0.3) / 0.7; // 0–1 within orbit phase
+        const angle = lp * Math.PI * 2;
+        const orbitR = moonRadius + 100 * moonScale; // ~100 km above Moon surface
+        document.getElementById('phase').textContent = 'Lunar Orbit';
+
+        // Orion loops around the Moon
+        const ox = moonX + orbitR * Math.cos(angle) * 0.8;
+        const oy = moonY + orbitR * Math.sin(angle) * 0.5;
+        const oz = moonZ + orbitR * Math.sin(angle) * 0.65;
+
+        // Compute velocity at this point (faster near periapsis)
+        const vel = 1.6 + 0.3 * Math.sin(angle);
+
+        // Distance to Moon
+        const dist = THREE.MathUtils.lerp(384400, 100, t);
+        document.getElementById('distMoon').textContent = dist.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+        // Back-fill lat/lon for display (approximate sub-satellite point)
+        document.getElementById('lat').textContent = (Math.sin(angle) * 15).toFixed(2);
+        document.getElementById('lon').textContent = (Math.cos(angle) * 25).toFixed(2);
+        document.getElementById('alt').textContent = '100.0';
+        document.getElementById('vel').textContent = vel.toFixed(2);
+
+        return { pos: new THREE.Vector3(ox, oy, oz), vel };
+      }
+    }
+
+    function updateSunPosition() {
+      // Very simple model: sun moves around Earth's equator once per day
+      const now = new Date();
+      const seconds = now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
+      const angle = (seconds / 86400) * Math.PI * 2; // full rotation per day
+      const distance = 100; // far enough for parallel light
+      sunLight.position.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Update sun
+      updateSunPosition();
+
+      // Update Orion on free-return trajectory
+      const result = computeOrionPosition();
+      orion.position.copy(result.pos);
+
+      // Rotate Earth slowly for visual effect
+      earth.rotation.y += 0.0005;
+
+      // Slow Moon rotation
+      moon.rotation.y += 0.001;
+
+      controls.update();
+      composer.render();
+    }
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Artemis II Orion Tracker</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #0a0e2a; /* dark navy */
+      color: #ffd700; /* gold */
+    }
+    #dashboard {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(10, 14, 42, 0.7);
+      padding: 10px 15px;
+      border-radius: 8px;
+      backdrop-filter: blur(5px);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    #dashboard h2 {
+      margin: 0 0 5px 0;
+      font-size: 18px;
+      color: #ffd700;
+    }
+    .sep { border-top: 1px solid rgba(255,215,0,0.2); margin: 5px 0; }
+
+    #cameraModeBar {
+      position: absolute;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      background: rgba(10, 14, 42, 0.85);
+      border: 1px solid rgba(255,215,0,0.3);
+      border-radius: 8px;
+      padding: 7px 14px;
+      backdrop-filter: blur(6px);
+      z-index: 10;
+    }
+    #cameraModeLabel {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(10,14,42,0.75);
+      border: 1px solid rgba(255,215,0,0.3);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      color: #ffd700;
+      backdrop-filter: blur(4px);
+      z-index: 10;
+    }
+    #milestonesPanel {
+      position: absolute;
+      bottom: 160px;
+      right: 10px;
+      background: rgba(10, 14, 42, 0.85);
+      border: 1px solid rgba(255,215,0,0.3);
+      border-radius: 8px;
+      padding: 10px 14px;
+      backdrop-filter: blur(5px);
+      font-size: 12px;
+      min-width: 200px;
+      max-width: 240px;
+    }
+    #milestonesPanel h3 {
+      margin: 0 0 7px 0;
+      font-size: 13px;
+      color: #ffd700;
+      letter-spacing: 0.05em;
+    }
+    .milestone-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 3px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+      color: rgba(255,215,0,0.55);
+      transition: background 0.15s;
+    }
+    .milestone-row:hover {
+      background: rgba(255,215,0,0.1);
+      color: #ffd700;
+    }
+    .milestone-row.active {
+      background: rgba(255,215,0,0.15);
+      color: #ffd700;
+    }
+    .milestone-row.active::before {
+      content: '▶';
+      font-size: 9px;
+      color: #ffd700;
+      flex-shrink: 0;
+    }
+    .milestone-row:not(.active)::before {
+      content: '•';
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .ms-name { flex: 1; }
+    .ms-met  { font-size: 10px; color: rgba(255,215,0,0.4); white-space: nowrap; }
+    .milestone-row.active .ms-met { color: rgba(255,215,0,0.7); }
+
+    #sliderWrapper {
+      position: relative;
+      flex: 1;
+    }
+    #sliderWrapper input[type=range] {
+      width: 100%;
+    }
+    .tick-mark {
+      position: absolute;
+      bottom: -6px;
+      width: 2px;
+      height: 8px;
+      background: rgba(255,215,0,0.6);
+      transform: translateX(-50%);
+      cursor: pointer;
+      border-radius: 1px;
+    }
+    .tick-mark:hover {
+      background: #ffd700;
+      height: 12px;
+      bottom: -8px;
+    }
+    .tick-tooltip {
+      display: none;
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10,14,42,0.95);
+      border: 1px solid rgba(255,215,0,0.5);
+      border-radius: 4px;
+      padding: 4px 8px;
+      white-space: nowrap;
+      font-size: 11px;
+      color: #ffd700;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .tick-mark:hover .tick-tooltip {
+      display: block;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "OrbitControls": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/controls/OrbitControls.js",
+        "UnrealBloomPass": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "EffectComposer": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/EffectComposer.js",
+        "RenderPass": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/RenderPass.js",
+        "ShaderPass": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/postprocessing/ShaderPass.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="dashboard">
+    <h2>Artemis II Orion Tracker</h2>
+    <div>MET: <span id="met">T+00:00:00</span></div>
+    <div style="font-size:11px;color:#88ccff;margin-bottom:2px;" id="nextMilestone">Next: –</div>
+    <div style="font-size:11px;color:#aaa;margin-bottom:6px;" id="datasrc">Mode: Simulation</div>
+    <div class="sep"></div>
+    <div>Latitude: <span id="lat">–</span>°</div>
+    <div>Longitude: <span id="lon">–</span>°</div>
+    <div class="sep"></div>
+    <div>Altitude: <span id="alt">–</span> km</div>
+    <div>Distance to Earth: <span id="distEarth">–</span> km</div>
+    <div>Velocity: <span id="vel">–</span> km/s</div>
+    <div>Mission Phase: <span id="phase">–</span></div>
+    <div>Distance to Moon: <span id="distMoon">–</span> km</div>
+  </div>
+
+  <div id="cameraModeLabel">Camera: Chase Cam</div>
+  <div id="cameraModeBar"></div>
+
+  <div id="milestonesPanel">
+    <h3>Mission Milestones</h3>
+    <div id="milestonesList"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "OrbitControls";
+    import { EffectComposer } from "EffectComposer";
+    import { RenderPass } from "RenderPass";
+    import { UnrealBloomPass } from "UnrealBloomPass";
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    // Scene & Camera
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(0, 0, 30);
+
+    // Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const clock = new THREE.Clock();
+
+    // Earth
+    const earthRadius = 5;
+    const earthGeo = new THREE.SphereGeometry(earthRadius, 64, 64);
+    const earthDayTex = new THREE.TextureLoader().load('textures/2k_earth_daymap.jpg');
+    earthDayTex.colorSpace = THREE.SRGBColorSpace;
+    const earthNightTex = new THREE.TextureLoader().load('textures/2k_earth_nightmap.jpg');
+    earthNightTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Earth material uses MeshStandardMaterial with a custom day/night shader blend.
+    // sunDirUniform is updated each frame so city lights only appear on the dark side.
+    const sunDirUniform = { value: new THREE.Vector3(1, 0, 0) };
+
+    const earthMat = new THREE.MeshStandardMaterial({
+      map: earthDayTex,
+      roughness: 0.8,
+      metalness: 0.0,
+    });
+
+    // Inject day/night blend via onBeforeCompile.
+    // sunDirection is kept in world space; we transform it into view space to match
+    // Three.js's built-in vNormal (which lives in view space in MeshStandardMaterial).
+    earthMat.onBeforeCompile = (shader) => {
+      shader.uniforms.nightMap = { value: earthNightTex };
+      shader.uniforms.sunDirection = sunDirUniform;
+
+      shader.fragmentShader = 'uniform sampler2D nightMap;\nuniform vec3 sunDirection;\n' + shader.fragmentShader;
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `#include <dithering_fragment>
+        // Transform sun direction to view space to match vNormal coordinate space
+        vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+        float dayFactor = dot(normalize(vNormal), sunView);
+        // Soft terminator band via smoothstep
+        float nightBlend = smoothstep(0.05, -0.15, dayFactor);
+        vec4 nightColor = texture2D(nightMap, vMapUv);
+        // City lights: warm tint, visible only on the dark side
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, nightColor.rgb * vec3(1.2, 1.0, 0.6) * 1.8, nightBlend * 0.85);
+        `
+      );
+    };
+    earthMat.needsUpdate = true;
+
+    const earth = new THREE.Mesh(earthGeo, earthMat);
+    scene.add(earth);
+
+    // Cloud layer — slightly larger sphere using cloud texture as alphaMap, rotates slowly
+    const cloudGeo = new THREE.SphereGeometry(earthRadius + 0.05, 64, 64);
+    const cloudTex = new THREE.TextureLoader().load('textures/2k_earth_clouds.jpg');
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      alphaMap: cloudTex,
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false,
+    });
+    const clouds = new THREE.Mesh(cloudGeo, cloudMat);
+    scene.add(clouds);
+
+    // Atmospheric rim glow — fresnel-based ShaderMaterial sphere.
+    // Rendered from BackSide so it wraps around Earth.
+    // Alpha = pow(1 - abs(dot(viewDir, normal)), 2.5) for a bright limb glow.
+    const atmosGeo = new THREE.SphereGeometry(earthRadius * 1.08, 64, 64);
+    const atmosMat = new THREE.ShaderMaterial({
+      uniforms: {},
+      vertexShader: `
+        varying vec3 vNormalAtmos;
+        varying vec3 vViewDir;
+        void main() {
+          vNormalAtmos = normalize(normalMatrix * normal);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vNormalAtmos;
+        varying vec3 vViewDir;
+        void main() {
+          float fresnel = pow(1.0 - abs(dot(vViewDir, vNormalAtmos)), 2.5);
+          vec3 color = vec3(0.25, 0.55, 1.0);
+          gl_FragColor = vec4(color, fresnel * 0.7);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.BackSide,
+    });
+    const atmosphere = new THREE.Mesh(atmosGeo, atmosMat);
+    scene.add(atmosphere);
+
+    const ambientLight = new THREE.AmbientLight(0x111122, 0.3);
+    scene.add(ambientLight);
+
+    // Star field
+    const starGeo = new THREE.BufferGeometry();
+    const starPositions = new Float32Array(8000 * 3);
+    for (let i = 0; i < 8000; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = 800;
+      starPositions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.cos(phi);
+      starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, depthWrite: false });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    // Sun directional light.
+    // Hard-coded to position (100, 20, 30) as a plausible approximation for the
+    // Artemis II epoch (November 2024 launch window, ecliptic longitude ~220°
+    // maps to roughly the +X hemisphere in this coordinate system).
+    // Intensity 1.8 for realistic lit/shadowed contrast on Earth and Moon.
+    const sunLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    sunLight.position.set(100, 20, 30);
+    scene.add(sunLight);
+
+    // Moon — MeshStandardMaterial with crater texture map
+    const moonDistanceKm = 384400;
+    const moonRealRadius = 1737.4;
+    const moonScale = earthRadius / 6371;
+    const moonRadius = moonRealRadius * moonScale;
+    const moonOrbitDistance = earthRadius + moonDistanceKm * moonScale;
+    const moonGeo = new THREE.SphereGeometry(moonRadius, 64, 64);
+    const moonColorTex = new THREE.TextureLoader().load('textures/2k_moon.jpg');
+    moonColorTex.colorSpace = THREE.SRGBColorSpace;
+    const moonMat = new THREE.MeshStandardMaterial({
+      map: moonColorTex,
+      roughness: 0.95,
+      metalness: 0,
+    });
+    const moon = new THREE.Mesh(moonGeo, moonMat);
+    const moonAngle = THREE.MathUtils.degToRad(35);
+    const moonX = Math.cos(moonAngle) * moonOrbitDistance;
+    const moonZ = Math.sin(moonAngle) * moonOrbitDistance;
+    const moonY = moonOrbitDistance * 0.08;
+    moon.position.set(moonX, moonY, moonZ);
+    scene.add(moon);
+
+    // Free‑return trajectory path around the Moon
+    function createFreeReturnPath() {
+      const points = [];
+      const steps = 200;
+      const periapsisAlt = 100;
+      const periapsisR = moonRadius + periapsisAlt * moonScale;
+      const apoapsisR = moonOrbitDistance * 0.45;
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const r = (periapsisR + apoapsisR) / 2 + (apoapsisR - periapsisR) / 2 * Math.cos(t);
+        const x = moonX + r * Math.cos(t) * 0.7;
+        const y = moonY + r * Math.sin(t) * 0.35;
+        const z = moonZ + r * Math.sin(t) * 0.65;
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({ color: 0xaaddff, transparent: true, opacity: 0.25 });
+      const line = new THREE.LineLoop(geo, mat);
+      return line;
+    }
+    const freeReturnPath = createFreeReturnPath();
+    scene.add(freeReturnPath);
+
+    // Orion – capsule group (command module + service module + solar panels)
+    const orionGroup = new THREE.Group();
+
+    const cmGeo = new THREE.ConeGeometry(0.25, 0.5, 16);
+    // Command Module — warm gold-grey metallic
+    const cmMat = new THREE.MeshStandardMaterial({ color: 0xd4b483, metalness: 0.5, roughness: 0.25 });
+    const cm = new THREE.Mesh(cmGeo, cmMat);
+    cm.position.set(0, 0.47, 0);
+    orionGroup.add(cm);
+
+    const smGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.45, 16);
+    // Service Module — brushed aluminium
+    const smMat = new THREE.MeshStandardMaterial({ color: 0x8899aa, metalness: 0.8, roughness: 0.2 });
+    const sm = new THREE.Mesh(smGeo, smMat);
+    sm.position.set(0, 0.0, 0);
+    orionGroup.add(sm);
+
+    // Heat shield — flat charcoal disc at base of Command Module
+    const heatShieldGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.04, 16);
+    const heatShieldMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0a, metalness: 0.1, roughness: 0.95 });
+    const heatShield = new THREE.Mesh(heatShieldGeo, heatShieldMat);
+    heatShield.position.set(0, 0.20, 0);
+    orionGroup.add(heatShield);
+
+    // Thruster nozzles x4 around Service Module base
+    const nozzleGeo = new THREE.ConeGeometry(0.04, 0.08, 8);
+    const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.9, roughness: 0.15 });
+    [
+      [0.18, -0.2, 0],
+      [-0.18, -0.2, 0],
+      [0, -0.2, 0.18],
+      [0, -0.2, -0.18],
+    ].forEach(([x, y, z]) => {
+      const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
+      nozzle.position.set(x, y, z);
+      nozzle.rotation.z = Math.PI;
+      orionGroup.add(nozzle);
+    });
+
+    const panelGeo = new THREE.BoxGeometry(0.8, 0.04, 0.18);
+    // Solar panels — iridescent deep blue PBR
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x1a3a6a, metalness: 0.8, roughness: 0.1 });
+    const panelL = new THREE.Mesh(panelGeo, panelMat);
+    panelL.position.set(-0.55, 0.05, 0);
+    orionGroup.add(panelL);
+
+    const panelR = panelL.clone();
+    panelR.position.set(0.55, 0.05, 0);
+    orionGroup.add(panelR);
+
+    scene.add(orionGroup);
+
+    // Point light attached to Orion
+    const orionLight = new THREE.PointLight(0xaaddff, 1.5, 3);
+    orionGroup.add(orionLight);
+
+    // Reentry plasma halo
+    const reentryHaloGeo = new THREE.SphereGeometry(0.38, 16, 16);
+    const reentryHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xff6600,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const reentryHalo = new THREE.Mesh(reentryHaloGeo, reentryHaloMat);
+    orionGroup.add(reentryHalo);
+
+    // Post‑processing for bloom
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.6, 0.3, 0.85);
+    composer.addPass(bloomPass);
+
+    // ─── Camera Mode System — state & logic (buttons built after makeBtn) ────
+    let cameraMode = 'chase';
+    window._cameraMode = cameraMode;
+
+    let camTransition = null;
+    let lastCinematicInner = null;
+    let chaseReady = false; // true once chase cam has been snapped to initial position
+
+    const camModes = [
+      { id: 'chase',      label: '🎥 Chase' },
+      { id: 'pov',        label: '🛰 POV' },
+      { id: 'earth',      label: '🌍 Earth' },
+      { id: 'moon',       label: '🌙 Moon' },
+      { id: 'orbit',      label: '🔭 Orbit' },
+      { id: 'cinematic',  label: '🎬 Cinematic' },
+    ];
+
+    const camModeNames = {
+      chase: 'Chase Cam', pov: 'Orion POV', earth: 'Earth View',
+      moon: 'Moon View', orbit: 'Free Orbit', cinematic: 'Cinematic',
+    };
+
+    const camModeLabelEl = document.getElementById('cameraModeLabel');
+    const camModeBar = document.getElementById('cameraModeBar');
+    const camBtns = {};
+
+    function setCameraMode(newMode, smooth) {
+      const prevMode = cameraMode;
+      cameraMode = newMode;
+      window._cameraMode = newMode;
+
+      camModeLabelEl.textContent = `Camera: ${camModeNames[newMode]}`;
+      camModeBar.dataset.activeMode = newMode;
+      Object.entries(camBtns).forEach(([id, b]) => setActive(b, id === newMode));
+
+      controls.enabled = (newMode === 'orbit');
+      if (newMode !== 'chase') chaseReady = false;
+
+      if (smooth !== false && prevMode !== newMode) {
+        camTransition = {
+          fromPos: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+          toPos: null,
+          toTarget: null,
+          startTime: performance.now(),
+          duration: 1000,
+        };
+      }
+    }
+
+    // Marker sprite on Orion for Earth/Moon view
+    const markerMat = new THREE.SpriteMaterial({ color: 0x00ffff, sizeAttenuation: false });
+    const orionMarker = new THREE.Sprite(markerMat);
+    orionMarker.scale.setScalar(0.025);
+    scene.add(orionMarker);
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      composer.setSize(w, h);
+    });
+
+    // ─── Milestone data ───────────────────────────────────────────────────────
+    const MILESTONES = [
+      { met: 0,      name: 'Launch',               description: 'SLS liftoff from Kennedy LC-39B' },
+      { met: 480,    name: 'Earth Orbit Insertion', description: 'Core stage separation, initial parking orbit' },
+      { met: 5400,   name: 'Trans-Lunar Injection', description: 'ICPS burn sends Orion toward the Moon' },
+      { met: 86400,  name: 'Outbound Coast',        description: 'Cruising through cislunar space' },
+      { met: 360000, name: 'Lunar Flyby',           description: 'Closest lunar approach, ~9,000 km altitude' },
+      { met: 432000, name: 'Trans-Earth Injection', description: 'Free-return trajectory burn back to Earth' },
+      { met: 864000, name: 'Splashdown',            description: 'Pacific Ocean recovery' },
+    ];
+
+    // ─── Mission constants ────────────────────────────────────────────────────
+    const MISSION = {
+      totalDuration:  10 * 24 * 3600,  // 864000 s
+      tliComplete:    2.5 * 3600,
+      lunarFlyby:     96 * 3600,
+      teiComplete:    140 * 3600,
+      reentry:        240 * 3600,
+      lunarFlybyAlt:  8889,
+    };
+
+    // ─── Simulation clock — currentMET is the single source of truth ─────────
+    // currentMET: seconds from T+0; wraps at MISSION.totalDuration when playing
+    let currentMET = 0;
+
+    // Playback state
+    const playback = { playing: true, speedMultiplier: 3600 };
+
+    let lastFrameTime = performance.now();
+
+    function latLonAltToVector(lat, lon, alt) {
+      const phi = THREE.MathUtils.degToRad(90 - lat);
+      const theta = THREE.MathUtils.degToRad(lon + 180);
+      const r = earthRadius + alt / 6371 * earthRadius;
+      const x = r * Math.sin(phi) * Math.cos(theta);
+      const y = r * Math.cos(phi);
+      const z = r * Math.sin(phi) * Math.sin(theta);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    // computeOrionPosition now takes an explicit met argument (seconds from T+0)
+    function computeOrionPosition(met) {
+      met = met % MISSION.totalDuration;
+
+      let pos, vel, phase, altKm, distToMoonKm;
+
+      if (met < MISSION.tliComplete) {
+        const p = met / MISSION.tliComplete;
+        phase = 'Earth Departure';
+        altKm = 200 + p * 600;
+        vel = 7.8 + p * 3.0;
+        pos = latLonAltToVector(28.5 + p * 5, -80.6 + p * 30, altKm);
+        distToMoonKm = 384400 - p * 5000;
+
+      } else if (met < MISSION.lunarFlyby) {
+        const p = (met - MISSION.tliComplete) / (MISSION.lunarFlyby - MISSION.tliComplete);
+        phase = 'Translunar Coast';
+        vel = 10.8 - p * 10.0;
+        distToMoonKm = 384400 * (1 - p) + MISSION.lunarFlybyAlt * p;
+        const earthSurface = latLonAltToVector(28.5 + p * 5, -80.6 + p * 30, 800 + p * (380000 - 800));
+        const flybyOffset = new THREE.Vector3(moonX, moonY + moonRadius * 3, moonZ);
+        pos = earthSurface.clone().lerp(flybyOffset, p * p);
+        altKm = 800 + p * (380000 - 800);
+
+      } else if (met < MISSION.teiComplete) {
+        const p = (met - MISSION.lunarFlyby) / (MISSION.teiComplete - MISSION.lunarFlyby);
+        phase = p < 0.5 ? 'Lunar Flyby' : 'Trans-Earth Injection';
+        vel = 0.8 + p * 2.0;
+        const flybyR = (MISSION.lunarFlybyAlt + moonRealRadius) * moonScale;
+        const angle = (p - 0.5) * Math.PI;
+        pos = new THREE.Vector3(
+          moonX + flybyR * Math.cos(angle),
+          moonY + flybyR * 0.2 * Math.sin(angle),
+          moonZ + flybyR * Math.sin(angle) * 0.8
+        );
+        distToMoonKm = MISSION.lunarFlybyAlt + Math.abs(Math.sin(angle)) * 20000;
+        altKm = distToMoonKm + moonRealRadius;
+
+      } else {
+        const p = (met - MISSION.teiComplete) / (MISSION.reentry - MISSION.teiComplete);
+        phase = p > 0.95 ? 'Reentry' : 'Trans-Earth Coast';
+        vel = 2.8 + p * 8.2;
+        distToMoonKm = MISSION.lunarFlybyAlt + p * 384000;
+        const nearMoon = new THREE.Vector3(moonX - moonRadius * 2, moonY, moonZ + moonRadius);
+        const reentryPos = latLonAltToVector(-8, -137, 120 - p * 100);
+        pos = nearMoon.clone().lerp(reentryPos, p * p);
+        altKm = 380000 * (1 - p) + 20;
+      }
+
+      document.getElementById('phase').textContent = phase;
+      document.getElementById('alt').textContent = altKm.toFixed(1);
+      document.getElementById('vel').textContent = vel.toFixed(2);
+      document.getElementById('distMoon').textContent = distToMoonKm.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+      const posNorm = pos.clone().normalize();
+      const lat = THREE.MathUtils.radToDeg(Math.asin(posNorm.y));
+      const lon = THREE.MathUtils.radToDeg(Math.atan2(posNorm.z, posNorm.x));
+      document.getElementById('lat').textContent = lat.toFixed(2);
+      document.getElementById('lon').textContent = lon.toFixed(2);
+
+      const distEarthKm = (pos.length() / (earthRadius / 6371)) - 6371;
+      document.getElementById('distEarth').textContent = Math.max(0, distEarthKm).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+      return { pos, vel, phase };
+    }
+
+    // Pure position sampler — no DOM side effects. Used for future-path preview.
+    function sampleOrionPos(met) {
+      met = met % MISSION.totalDuration;
+      if (met < MISSION.tliComplete) {
+        const p = met / MISSION.tliComplete;
+        return latLonAltToVector(28.5 + p * 5, -80.6 + p * 30, 200 + p * 600);
+      } else if (met < MISSION.lunarFlyby) {
+        const p = (met - MISSION.tliComplete) / (MISSION.lunarFlyby - MISSION.tliComplete);
+        const earthSurface = latLonAltToVector(28.5 + p * 5, -80.6 + p * 30, 800 + p * (380000 - 800));
+        // flybyEntry matches lunarFlyby branch at p=0 (angle=-π/2) for a seamless join
+        const flybyR = (MISSION.lunarFlybyAlt + moonRealRadius) * moonScale;
+        const flybyEntry = new THREE.Vector3(moonX, moonY - flybyR * 0.2, moonZ - flybyR * 0.8);
+        return earthSurface.clone().lerp(flybyEntry, p * p);
+      } else if (met < MISSION.teiComplete) {
+        const p = (met - MISSION.lunarFlyby) / (MISSION.teiComplete - MISSION.lunarFlyby);
+        const flybyR = (MISSION.lunarFlybyAlt + moonRealRadius) * moonScale;
+        const angle = (p - 0.5) * Math.PI;
+        return new THREE.Vector3(
+          moonX + flybyR * Math.cos(angle),
+          moonY + flybyR * 0.2 * Math.sin(angle),
+          moonZ + flybyR * Math.sin(angle) * 0.8
+        );
+      } else {
+        const p = (met - MISSION.teiComplete) / (MISSION.reentry - MISSION.teiComplete);
+        const nearMoon = new THREE.Vector3(moonX - moonRadius * 2, moonY, moonZ + moonRadius);
+        const reentryPos = latLonAltToVector(-8, -137, 120 - p * 100);
+        return nearMoon.clone().lerp(reentryPos, p * p);
+      }
+    }
+
+    function formatMET(sec) {
+      // Avoid wrapping Splashdown (sec === totalDuration) to T+0
+      sec = Math.max(0, sec >= MISSION.totalDuration ? MISSION.totalDuration : sec % MISSION.totalDuration);
+      const s = Math.floor(sec % 60).toString().padStart(2,'0');
+      const m = Math.floor((sec / 60) % 60).toString().padStart(2,'0');
+      const h = Math.floor(sec / 3600);
+      return `T+${h}:${m}:${s}`;
+    }
+
+    const ORION_NAIF_ID = '-64';
+    let liveData = null;
+
+    async function fetchLiveOrionData() {
+      try {
+        const now = new Date();
+        const pad = (n) => n.toString().padStart(2, '0');
+        const startStr = `${now.getUTCFullYear()}-${pad(now.getUTCMonth()+1)}-${pad(now.getUTCDate())} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`;
+        const stop = new Date(now.getTime() + 60000);
+        const stopStr = `${stop.getUTCFullYear()}-${pad(stop.getUTCMonth()+1)}-${pad(stop.getUTCDate())} ${pad(stop.getUTCHours())}:${pad(stop.getUTCMinutes())}`;
+
+        const params = new URLSearchParams({
+          format: 'json',
+          COMMAND: ORION_NAIF_ID,
+          OBJ_DATA: 'NO',
+          MAKE_EPHEM: 'YES',
+          EPHEM_TYPE: 'OBSERVER',
+          CENTER: '500@399',
+          START_TIME: startStr,
+          STOP_TIME: stopStr,
+          STEP_SIZE: '1 m',
+          QUANTITIES: '1,3,9,20',
+        });
+
+        const url = `https://ssd.jpl.nasa.gov/api/horizons.api?${params}`;
+        const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+
+        if (json.error) throw new Error(json.error);
+        if (json.result && !json.result.includes('No ephemeris')) {
+          const lines = json.result.split('\n');
+          const dataStart = lines.findIndex(l => l.includes('$$SOE'));
+          if (dataStart !== -1 && lines[dataStart + 1]) {
+            document.getElementById('datasrc').textContent = 'Mode: LIVE (Horizons)';
+            document.getElementById('datasrc').style.color = '#00ff88';
+            liveData = { raw: json.result };
+          }
+        }
+      } catch (e) {
+        console.info('Horizons API unavailable, using simulation:', e.message);
+      }
+    }
+
+    fetchLiveOrionData();
+    setInterval(fetchLiveOrionData, 60000);
+
+    const TRAIL_MAX = 300;
+    const trailPoints = [];
+    const trailGeo = new THREE.BufferGeometry();
+    const trailPositions = new Float32Array(TRAIL_MAX * 3);
+    const trailColors = new Float32Array(TRAIL_MAX * 3);
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+    trailGeo.setDrawRange(0, 0);
+
+    const trailMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const trailLine = new THREE.Line(trailGeo, trailMat);
+    scene.add(trailLine);
+
+    // ─── Future flight path: instanced cyan spheres ──────────────────────────
+    // Spheres are 3D geometry visible from any angle. depthTest:false means
+    // Orion's mesh can never occlude them.
+    const FPATH_COUNT = 50;
+    const FPATH_STEP  = 1800;
+    const fpathSphereGeo = new THREE.SphereGeometry(0.15, 6, 6);
+    const fpathSphereMat = new THREE.MeshBasicMaterial({
+      color: 0x00ffff,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const fpathMesh = new THREE.InstancedMesh(fpathSphereGeo, fpathSphereMat, FPATH_COUNT);
+    fpathMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(fpathMesh);
+
+    const _fpathPos  = new THREE.Vector3();
+    const _fpathQuat = new THREE.Quaternion();
+    const _fpathScl  = new THREE.Vector3();
+    const _fpathMat4 = new THREE.Matrix4();
+
+    let lastTrailMET = -999;
+
+    // Reset trail (called on scrub or wrap-around)
+    function resetTrail() {
+      trailPoints.length = 0;
+      lastTrailMET = -999;
+      trailGeo.setDrawRange(0, 0);
+      trailGeo.attributes.position.needsUpdate = true;
+    }
+
+    // ─── Time Controls HUD ────────────────────────────────────────────────────
+    const hudPanel = document.createElement('div');
+    hudPanel.id = 'timeControls';
+    hudPanel.style.cssText = `
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 14, 42, 0.85);
+      border: 1px solid rgba(255,215,0,0.3);
+      border-radius: 10px;
+      padding: 12px 20px;
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      min-width: 520px;
+      user-select: none;
+    `;
+
+    // Row 1: transport controls + speed buttons
+    const controlRow = document.createElement('div');
+    controlRow.style.cssText = 'display:flex; align-items:center; gap:10px;';
+
+    function makeBtn(label, title) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (title) b.title = title;
+      b.style.cssText = `
+        background: rgba(255,215,0,0.1);
+        color: #ffd700;
+        border: 1px solid rgba(255,215,0,0.4);
+        border-radius: 5px;
+        padding: 5px 12px;
+        font-size: 13px;
+        cursor: pointer;
+      `;
+      b.addEventListener('mouseenter', () => { if (!b._active) b.style.background = 'rgba(255,215,0,0.2)'; });
+      b.addEventListener('mouseleave', () => { if (!b._active) b.style.background = 'rgba(255,215,0,0.1)'; });
+      return b;
+    }
+
+    // Build camera mode buttons now that makeBtn is defined
+    camModes.forEach(({ id, label }) => {
+      const b = makeBtn(label);
+      b.addEventListener('click', () => setCameraMode(id));
+      camBtns[id] = b;
+      camModeBar.appendChild(b);
+    });
+    setCameraMode('chase', false); // set initial active state
+
+    const rewindBtn = makeBtn('⏮', 'Rewind to T+0');
+    const playPauseBtn = makeBtn('⏸', 'Play / Pause');
+
+    const speedSep = document.createElement('span');
+    speedSep.textContent = '|';
+    speedSep.style.cssText = 'color: rgba(255,215,0,0.3); font-size:16px;';
+
+    const speedLabel = document.createElement('span');
+    speedLabel.textContent = 'Speed:';
+    speedLabel.style.cssText = 'color:#ffd700; font-size:12px;';
+
+    const speeds = [1, 10, 100, 1000];
+    const speedBtns = speeds.map(s => makeBtn(`${s}×`));
+
+    function setActive(btn, active) {
+      btn._active = active;
+      btn.style.background = active ? 'rgba(255,215,0,0.3)' : 'rgba(255,215,0,0.1)';
+      btn.style.borderColor = active ? '#ffd700' : 'rgba(255,215,0,0.4)';
+    }
+
+    function updateSpeedButtons() {
+      speedBtns.forEach((b, i) => setActive(b, speeds[i] === playback.speedMultiplier));
+    }
+
+    function updatePlayPauseBtn() {
+      playPauseBtn.textContent = playback.playing ? '⏸' : '▶';
+    }
+
+    rewindBtn.addEventListener('click', () => {
+      currentMET = 0;
+      resetTrail();
+      sliderEl.value = 0;
+    });
+
+    playPauseBtn.addEventListener('click', () => {
+      playback.playing = !playback.playing;
+      updatePlayPauseBtn();
+      // Reset frame-delta so a paused→play transition doesn't jump
+      lastFrameTime = performance.now();
+    });
+
+    speedBtns.forEach((b, i) => {
+      b.addEventListener('click', () => {
+        playback.speedMultiplier = speeds[i];
+        updateSpeedButtons();
+      });
+    });
+
+    controlRow.appendChild(rewindBtn);
+    controlRow.appendChild(playPauseBtn);
+    controlRow.appendChild(speedSep);
+    controlRow.appendChild(speedLabel);
+    speedBtns.forEach(b => controlRow.appendChild(b));
+
+    // Row 2: timeline slider
+    const sliderRow = document.createElement('div');
+    sliderRow.style.cssText = 'display:flex; align-items:center; gap:10px; width:100%;';
+
+    const sliderStart = document.createElement('span');
+    sliderStart.textContent = 'T+0';
+    sliderStart.style.cssText = 'color:#aaa; font-size:11px; white-space:nowrap;';
+
+    const sliderWrapper = document.createElement('div');
+    sliderWrapper.id = 'sliderWrapper';
+    sliderWrapper.style.cssText = 'flex:1; position:relative; padding-bottom:10px;';
+
+    const sliderEl = document.createElement('input');
+    sliderEl.type = 'range';
+    sliderEl.min = 0;
+    sliderEl.max = MISSION.totalDuration;
+    sliderEl.value = 0;
+    sliderEl.step = 60; // 1 sim-minute granularity
+    sliderEl.style.cssText = 'width:100%; accent-color:#ffd700; cursor:pointer;';
+    sliderWrapper.appendChild(sliderEl);
+
+    const sliderEnd = document.createElement('span');
+    sliderEnd.textContent = 'T+240h';
+    sliderEnd.style.cssText = 'color:#aaa; font-size:11px; white-space:nowrap;';
+
+    let isScrubbing = false;
+
+    sliderEl.addEventListener('mousedown', () => {
+      isScrubbing = true;
+    });
+    sliderEl.addEventListener('touchstart', () => {
+      isScrubbing = true;
+    }, { passive: true });
+
+    sliderEl.addEventListener('input', () => {
+      currentMET = parseFloat(sliderEl.value);
+      // Trail is reset on scrub (simpler and always correct)
+      resetTrail();
+    });
+
+    sliderEl.addEventListener('mouseup', () => {
+      isScrubbing = false;
+      lastFrameTime = performance.now(); // prevent time jump after scrub
+    });
+    sliderEl.addEventListener('touchend', () => {
+      isScrubbing = false;
+      lastFrameTime = performance.now();
+    });
+
+    // Build tick marks on slider (Option A: absolutely-positioned divs over wrapper)
+    MILESTONES.forEach(ms => {
+      const pct = (ms.met / MISSION.totalDuration) * 100;
+      const tick = document.createElement('div');
+      tick.className = 'tick-mark';
+      tick.dataset.met = ms.met;
+      tick.style.left = `${pct}%`;
+      const tip = document.createElement('div');
+      tip.className = 'tick-tooltip';
+      tip.textContent = `${ms.name} · ${formatMET(ms.met)}`;
+      tick.appendChild(tip);
+      tick.addEventListener('click', (e) => {
+        e.stopPropagation();
+        scrubToMET(ms.met);
+      });
+      sliderWrapper.appendChild(tick);
+    });
+
+    sliderRow.appendChild(sliderStart);
+    sliderRow.appendChild(sliderWrapper);
+    sliderRow.appendChild(sliderEnd);
+
+    hudPanel.appendChild(controlRow);
+    hudPanel.appendChild(sliderRow);
+    document.body.appendChild(hudPanel);
+
+    // ─── Scrub helper — single code path for tick clicks, row clicks ──────────
+    // Mirrors manual slider scrub: sets currentMET, resets trail, syncs slider
+    function scrubToMET(met) {
+      currentMET = met;
+      resetTrail();
+      sliderEl.value = met;
+      lastFrameTime = performance.now();
+    }
+
+    // ─── Milestones sidebar ───────────────────────────────────────────────────
+    const milestonesList = document.getElementById('milestonesList');
+    const milestoneRows = MILESTONES.map(ms => {
+      const row = document.createElement('div');
+      row.className = 'milestone-row';
+      row.dataset.met = ms.met;
+      const nameEl = document.createElement('span');
+      nameEl.className = 'ms-name';
+      nameEl.textContent = ms.name;
+      const metEl = document.createElement('span');
+      metEl.className = 'ms-met';
+      metEl.textContent = formatMET(ms.met);
+      row.appendChild(nameEl);
+      row.appendChild(metEl);
+      row.addEventListener('click', () => scrubToMET(ms.met));
+      milestonesList.appendChild(row);
+      return { row, ms };
+    });
+
+    // Initialise button states
+    updateSpeedButtons();
+    updatePlayPauseBtn();
+
+    // ─── Render loop ──────────────────────────────────────────────────────────
+    let prevOrionPos = null;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Advance currentMET by wall-clock delta × speedMultiplier
+      const now = performance.now();
+      const wallDelta = (now - lastFrameTime) / 1000; // seconds of wall time
+      lastFrameTime = now;
+
+      if (playback.playing) {
+        currentMET += wallDelta * playback.speedMultiplier;
+        // Wrap at mission end and clear trail so it doesn't teleport
+        if (currentMET >= MISSION.totalDuration) {
+          currentMET = currentMET % MISSION.totalDuration;
+          resetTrail();
+        }
+      }
+
+      // Keep slider in sync (only when not actively scrubbing)
+      if (!isScrubbing) {
+        sliderEl.value = currentMET;
+      }
+
+      // MET display driven by currentMET
+      document.getElementById('met').textContent = formatMET(currentMET);
+
+      // Highlight the current milestone row (last one whose MET ≤ currentMET)
+      let activeIdx = 0;
+      for (let i = 0; i < MILESTONES.length; i++) {
+        if (MILESTONES[i].met <= currentMET) activeIdx = i;
+      }
+      milestoneRows.forEach(({ row }, i) => {
+        row.classList.toggle('active', i === activeIdx);
+      });
+
+      // Countdown to next milestone
+      let nextEl = null;
+      for (let i = 0; i < MILESTONES.length; i++) {
+        if (MILESTONES[i].met > currentMET) { nextEl = MILESTONES[i]; break; }
+      }
+      const nextDiv = document.getElementById('nextMilestone');
+      if (nextEl) {
+        const delta = Math.max(0, nextEl.met - currentMET);
+        const dh = Math.floor(delta / 3600);
+        const dm = Math.floor((delta % 3600) / 60);
+        const ds = Math.floor(delta % 60);
+        nextDiv.textContent = `Next: ${nextEl.name} in ${dh}h ${dm}m ${ds}s`;
+      } else {
+        nextDiv.textContent = 'Mission complete';
+      }
+
+      // Keep sunDirection uniform aligned with sunLight.position (world space)
+      sunDirUniform.value.copy(sunLight.position).normalize();
+
+      // Update Orion position from currentMET
+      const { pos: orionPos, phase: currentPhase } = computeOrionPosition(currentMET);
+      orionGroup.position.copy(orionPos);
+
+      // Trail: record every 30 sim-minutes worth of MET
+      const metNorm = currentMET % MISSION.totalDuration;
+      if (metNorm - lastTrailMET > 1800 || lastTrailMET < 0) {
+        lastTrailMET = metNorm;
+        trailPoints.push(orionGroup.position.clone());
+        if (trailPoints.length > TRAIL_MAX) trailPoints.shift();
+
+        const pts = trailPoints;
+        const count = pts.length;
+        for (let i = 0; i < count; i++) {
+          trailPositions[i * 3]     = pts[i].x;
+          trailPositions[i * 3 + 1] = pts[i].y;
+          trailPositions[i * 3 + 2] = pts[i].z;
+          const fade = count > 1 ? i / (count - 1) : 1; // 0=oldest, 1=newest
+          trailColors[i * 3]     = fade * 0.27;
+          trailColors[i * 3 + 1] = fade * 0.67;
+          trailColors[i * 3 + 2] = fade * 1.0;
+        }
+        trailGeo.attributes.position.needsUpdate = true;
+        trailGeo.attributes.color.needsUpdate = true;
+        trailGeo.setDrawRange(0, count);
+      }
+
+      // ─── Future flight path update ──────────────────────────────────────────
+      let fpathValid = 0;
+      for (let i = 1; i <= FPATH_COUNT; i++) {
+        const futureMET = currentMET + i * FPATH_STEP;
+        const idx = i - 1;
+        if (futureMET >= MISSION.reentry) {
+          // hide out-of-range instances by scaling to zero
+          _fpathMat4.compose(_fpathPos.set(0,0,0), _fpathQuat, _fpathScl.set(0,0,0));
+          fpathMesh.setMatrixAt(idx, _fpathMat4);
+          continue;
+        }
+        const fpos = sampleOrionPos(futureMET);
+        const fade = 1 - (i - 1) / FPATH_COUNT;
+        const scale = 0.1 + fade * 0.15; // 0.25 near Orion → 0.10 at tail
+        _fpathMat4.compose(fpos, _fpathQuat, _fpathScl.set(scale, scale, scale));
+        fpathMesh.setMatrixAt(idx, _fpathMat4);
+        fpathValid++;
+      }
+      fpathMesh.instanceMatrix.needsUpdate = true;
+      fpathMesh.visible = fpathValid > 0;
+
+      // Reentry plasma effect
+      const t = clock.getElapsedTime();
+      if (currentPhase === 'Reentry') {
+        orionLight.color.setHex(0xff4400);
+        orionLight.intensity = 3.0 + Math.sin(t * 8) * 1.5;
+        reentryHaloMat.opacity = 0.35 + Math.sin(t * 8) * 0.1;
+      } else {
+        orionLight.color.setHex(0xaaddff);
+        orionLight.intensity = 1.5;
+        reentryHaloMat.opacity = 0;
+      }
+
+      // Orient Orion along its velocity vector
+      const orionDelta = prevOrionPos ? orionPos.clone().sub(prevOrionPos) : null;
+      if (orionDelta && orionDelta.length() > 0.0001) {
+        orionGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), orionDelta.normalize());
+      }
+
+      // ─── Camera Mode Update ───────────────────────────────────────────────
+      // Resolve effective mode (cinematic delegates to inner modes)
+      let effectiveMode = cameraMode;
+      if (cameraMode === 'cinematic') {
+        const m = currentMET;
+        if      (m < 5400)   effectiveMode = 'earth';
+        else if (m < 86400)  effectiveMode = 'chase';
+        else if (m < 360000) effectiveMode = 'earth';
+        else if (m < 432000) effectiveMode = 'moon';
+        else                 effectiveMode = 'chase';
+
+        if (effectiveMode !== lastCinematicInner) {
+          lastCinematicInner = effectiveMode;
+          camTransition = {
+            fromPos: camera.position.clone(),
+            fromTarget: controls.target.clone(),
+            toPos: null, toTarget: null,
+            startTime: performance.now(),
+            duration: 1000,
+          };
+        }
+        window._cinematicInner = effectiveMode;
+      }
+
+      // Compute desired camera position / target for effective mode
+      let desiredPos = null;
+      let desiredTarget = null;
+
+      // Velocity direction for chase / pov — use orionDelta (prev frame → this frame)
+      // Fallback: use orbital tangent (perpendicular to radial and world-up) to avoid
+      // placing the camera inside Earth when no delta is available yet.
+      const radialDir = orionPos.clone().normalize();
+      const tangentFallback = new THREE.Vector3(0, 1, 0).cross(radialDir).normalize();
+      const velDir = (orionDelta && orionDelta.length() > 0.0001)
+        ? orionDelta.clone().normalize()
+        : (tangentFallback.length() > 0.01 ? tangentFallback : new THREE.Vector3(1, 0, 0));
+
+      if (effectiveMode === 'chase') {
+        const up = new THREE.Vector3(0, 1, 0);
+        const right = velDir.clone().cross(up).normalize();
+        const upCorr = right.clone().cross(velDir).normalize();
+        desiredPos = orionPos.clone()
+          .sub(velDir.clone().multiplyScalar(5))
+          .add(upCorr.multiplyScalar(1.5));
+        // Clamp camera outside Earth (radius 5) so it never clips inside the globe
+        if (desiredPos.length() < 6.5) {
+          desiredPos.normalize().multiplyScalar(6.5);
+        }
+        desiredTarget = orionPos.clone().add(velDir.clone().multiplyScalar(2));
+      } else if (effectiveMode === 'pov') {
+        // Position camera at the cone tip (local y=0.72 along velocity direction)
+        const coneTip = orionPos.clone().add(velDir.clone().multiplyScalar(0.72));
+        desiredPos = coneTip;
+        desiredTarget = coneTip.clone().add(velDir.clone().multiplyScalar(30));
+        orionGroup.visible = false;
+      } else if (effectiveMode === 'earth') {
+        desiredPos = new THREE.Vector3(0, 0, earthRadius * 3.5);
+        desiredTarget = new THREE.Vector3(0, 0, 0);
+      } else if (effectiveMode === 'moon') {
+        const moonPos = moon.position.clone();
+        desiredPos = moonPos.clone().add(new THREE.Vector3(0, moonRadius * 2, moonRadius * 5));
+        desiredTarget = moonPos.clone();
+      } else if (effectiveMode === 'orbit') {
+        // orbit: OrbitControls handles movement; just set a sane target if first frame
+        desiredPos = null; // don't override
+        desiredTarget = new THREE.Vector3(0, 0, 0);
+      }
+
+      // Hide Orion mesh only in POV, show otherwise
+      if (effectiveMode !== 'pov') orionGroup.visible = true;
+
+
+
+      // Always show marker; hide it in modes where Orion is close
+      orionMarker.position.copy(orionPos);
+      orionMarker.visible = (effectiveMode === 'earth' || effectiveMode === 'moon');
+
+      // Apply transition or direct set
+      if (camTransition) {
+        const elapsed = performance.now() - camTransition.startTime;
+        const alpha = Math.min(elapsed / camTransition.duration, 1);
+        const ease = alpha < 0.5 ? 2 * alpha * alpha : -1 + (4 - 2 * alpha) * alpha;
+
+        if (!camTransition.toPos && desiredPos) camTransition.toPos = desiredPos.clone();
+        if (!camTransition.toTarget && desiredTarget) camTransition.toTarget = desiredTarget.clone();
+
+        if (camTransition.toPos) {
+          camera.position.lerpVectors(camTransition.fromPos, camTransition.toPos, ease);
+        }
+        if (camTransition.toTarget) {
+          controls.target.lerpVectors(camTransition.fromTarget, camTransition.toTarget, ease);
+        }
+
+        if (alpha >= 1) { camTransition = null; chaseReady = false; }
+        controls.enabled = false;
+      } else if (effectiveMode === 'orbit') {
+        controls.enabled = true;
+        if (desiredTarget) controls.target.lerp(desiredTarget, 0.05);
+      } else if (effectiveMode === 'chase') {
+        // Interactive chase: user orbits around Orion; camera anchored post-update
+        controls.enabled = true;
+        if (!chaseReady && desiredPos) {
+          camera.position.copy(desiredPos);
+          controls.target.copy(orionPos);
+          chaseReady = true;
+        }
+        // controls.update() will be called at end; post-update anchor happens below
+      } else if (desiredPos) {
+        // Non-interactive modes (earth, moon, pov)
+        const snapDist = camera.position.distanceTo(desiredPos);
+        const alpha = snapDist > 2 ? 1.0 : 0.2;
+        camera.position.lerp(desiredPos, alpha);
+        if (desiredTarget) controls.target.lerp(desiredTarget, alpha);
+        controls.enabled = false;
+      }
+
+      // Rotate Earth slowly for visual effect
+      earth.rotation.y += 0.0005;
+      clouds.rotation.y += 0.00007;
+
+      // Slow Moon rotation
+      moon.rotation.y += 0.001;
+
+      // Update prevOrionPos AFTER camera block so velDir is meaningful next frame
+      prevOrionPos = orionPos.clone();
+
+      controls.update();
+
+      // Post-update: anchor chase cam precisely to Orion regardless of damping drift
+      if (effectiveMode === 'chase' && chaseReady) {
+        const offset = camera.position.clone().sub(controls.target);
+        controls.target.copy(orionPos);
+        camera.position.copy(orionPos).add(offset);
+      }
+
+      composer.render();
+    }
+    animate();
+  </script>
+</body>
+</html>

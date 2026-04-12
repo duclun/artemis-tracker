@@ -1,0 +1,10 @@
+Total messages: 8 (Errors: 3, Warnings: 4)
+
+[ERROR] Access to fetch at 'https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=-64&OBJ_DATA=NO&MAKE_EPHEM=YES&EPHEM_TYPE=OBSERVER&CENTER=500%40399&START_TIME=2026-04-12+00%3A24&STOP_TIME=2026-04-12+00%3A25&STEP_SIZE=1+m&QUANTITIES=1%2C3%2C9%2C20' from origin 'http://localhost:8000' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:8000/:0
+[ERROR] Failed to load resource: net::ERR_FAILED @ https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=-64&OBJ_DATA=NO&MAKE_EPHEM=YES&EPHEM_TYPE=OBSERVER&CENTER=500%40399&START_TIME=2026-04-12+00%3A24&STOP_TIME=2026-04-12+00%3A25&STEP_SIZE=1+m&QUANTITIES=1%2C3%2C9%2C20:0
+[INFO] Horizons API unavailable, using simulation: Failed to fetch @ http://localhost:8000/:672
+[WARNING] [.WebGL-0x9d40014ce00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels @ http://localhost:8000/:0
+[WARNING] [.WebGL-0x9d40014ce00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels @ http://localhost:8000/:0
+[ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://localhost:8000/favicon.ico:0
+[WARNING] [.WebGL-0x9d40014ce00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels @ http://localhost:8000/:0
+[WARNING] [.WebGL-0x9d40014ce00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat) @ http://localhost:8000/:0
