@@ -740,6 +740,8 @@
     });
     const fpathMesh = new THREE.InstancedMesh(fpathSphereGeo, fpathSphereMat, FPATH_COUNT);
     fpathMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    fpathMesh.frustumCulled = false;
+    fpathMesh.renderOrder = 999;
     scene.add(fpathMesh);
 
     const _fpathPos  = new THREE.Vector3();
@@ -1066,7 +1068,7 @@
         }
         const fpos = sampleOrionPos(futureMET);
         const fade = 1 - (i - 1) / FPATH_COUNT;
-        const scale = 0.1 + fade * 0.15; // 0.25 near Orion → 0.10 at tail
+        const scale = 0.2 + fade * 0.3; // 0.5 near Orion → 0.2 at tail
         _fpathMat4.compose(fpos, _fpathQuat, _fpathScl.set(scale, scale, scale));
         fpathMesh.setMatrixAt(idx, _fpathMat4);
         fpathValid++;
